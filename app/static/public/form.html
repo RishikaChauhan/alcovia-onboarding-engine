@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Alcovia – Parent onboarding</title>
+<link rel="stylesheet" href="/static/public.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">Alcovia</div>
+  <div class="card" id="card">Loading…</div>
+</div>
+<script>
+const token = location.pathname.split("/").pop();
+const card = document.getElementById("card");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const messages = {
+  expired: "This link has expired. A fresh link is sent with every reminder, or call your Alcovia CRO.",
+  used: "This form has already been submitted. Thank you! Check your phone for the app link.",
+  invalid: "This link is not valid.",
+  revoked: "This link was replaced by a newer one. Please use the latest message from Alcovia.",
+};
+
+async function load() {
+  const r = await fetch(`/api/form/${token}`).then((r) => r.json());
+  if (!r.ok) { card.innerHTML = `<h1>Hmm.</h1><div class="err">${messages[r.error] || "Something went wrong."}</div>`; return; }
+  const name = esc(r.student_first_name);
+  card.innerHTML = `
+    <h1>Welcome to Alcovia!</h1>
+    <p class="sub">A few details about ${name} so we can set up their mentor and app. Takes about 3 minutes.</p>
+    <div id="err"></div>
+    <form id="f">
+      <label>Your name<input name="parent_name" value="${esc(r.parent_name)}" required></label>
+      <label>Relationship to ${name}
+        <select name="relationship"><option>Mother</option><option>Father</option><option>Guardian</option></select></label>
+      <label>${name}'s date of birth<input type="date" name="student_dob"></label>
+      <label>Grade<select name="grade" required><option value="">Select</option>${[8,9,10,11,12].map(g=>`<option>${g}</option>`).join("")}</select></label>
+      <label>School<input name="school" required></label>
+      <label>City<input name="city" required></label>
+      <label>${name}'s mobile number (optional, we'll send the app link there too)
+        <input name="student_phone" inputmode="tel" value="${esc(r.student_phone || "")}" placeholder="10-digit mobile"></label>
+      <label>Preferred language<select name="language"><option>English</option><option>Hindi</option></select></label>
+      <label class="check"><input type="checkbox" name="consent"> I consent to Alcovia contacting me and ${name} about the program, and storing this information.</label>
+      <button type="submit">Submit</button>
+    </form>`;
+  document.getElementById("f").onsubmit = submit;
+}
+
+async function submit(e) {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const body = Object.fromEntries(fd.entries());
+  body.consent = fd.get("consent") === "on";
+  const btn = e.target.querySelector("button"); btn.disabled = true;
+  const res = await fetch(`/api/form/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) { document.getElementById("err").innerHTML = `<div class="err">${esc(data.detail)}</div>`; btn.disabled = false; return; }
+  card.innerHTML = `<h1>All set!</h1><div class="ok">Thank you. We've sent the Alcovia app link to your phone${data.app_link_sent_to_student ? ` and to ${esc(data.student_first_name)}'s` : ""}.</div>`;
+}
+load();
+</script>
+</body>
+</html>

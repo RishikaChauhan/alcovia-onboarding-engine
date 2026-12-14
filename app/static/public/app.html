@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Alcovia app (mock)</title>
+<link rel="stylesheet" href="/static/public.css">
+</head>
+<body>
+<div class="wrap"><div class="phone"><div class="wrap">
+  <div class="logo">Alcovia</div>
+  <div id="root">Logging in…</div>
+</div></div></div>
+<script>
+const token = location.pathname.split("/").pop();
+const root = document.getElementById("root");
+const H = { "Content-Type": "application/json", "X-App-Token": token };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = (iso) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
+let selected = [];
+
+async function call(path, opts = {}) {
+  const res = await fetch(path, { headers: H, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || res.statusText);
+  return data;
+}
+
+async function boot() {
+  try { await call("/api/app/login", { method: "POST" }); }
+  catch (e) { root.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  render();
+}
+
+async function render(err) {
+  const me = await call("/api/app/me");
+  if (me.stage === "IN_APP_ONBOARDING" && me.onboarding && !me.onboarding.done) return renderQuestion(me, err);
+  renderHome(me);
+}
+
+function cardsHtml(cards) { return (cards || []).map((c) => `<div class="tip"><b>${esc(c.title)}</b><br>${esc(c.body)}</div>`).join(""); }
+
+function renderQuestion(me, err) {
+  const st = me.onboarding, q = st.question;
+  selected = [];
+  const pct = Math.round((st.progress.answered / Math.max(st.progress.total, 1)) * 100);
+  let input = "";
+  if (q.type === "single") input = q.options.map((o) => `<button class="opt" data-v="${esc(o.value)}">${esc(o.label || o.value)}</button>`).join("");
+  else if (q.type === "multi") input = q.options.map((o) => `<button class="opt" data-m="${esc(o.value)}">${esc(o.label || o.value)}</button>`).join("") + `<button id="next">Next</button>`;
+  else input = `<textarea id="txt" rows="3"></textarea><button id="next">Next</button>`;
+  root.innerHTML = `
+    <div class="bar"><div style="width:${pct}%"></div></div>
+    <p class="muted">Getting to know you, ${esc(me.name.split(" ")[0])}</p>
+    ${cardsHtml(st.cards)}
+    <div class="card"><h1 style="font-size:19px">${esc(q.text)}</h1>${err ? `<div class="err">${esc(err)}</div>` : ""}${input}</div>`;
+  root.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => answer(q.id, b.dataset.v)));
+  root.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => {
+    const v = b.dataset.m; b.classList.toggle("sel");
+    selected = selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v];
+  }));
+  const next = document.getElementById("next");
+  if (next) next.onclick = () => answer(q.id, q.type === "multi" ? selected : document.getElementById("txt").value);
+}
+
+async function answer(qid, value) {
+  try { await call("/api/app/onboarding/answer", { method: "POST", body: JSON.stringify({ question_id: qid, value }) }); render(); }
+  catch (e) { render(e.message); }
+}
+
+function renderHome(me) {
+  root.innerHTML = `
+    <div class="card"><h1>Hey ${esc(me.name.split(" ")[0])} 🎉</h1><p class="sub">You're all set up.</p>
+      ${cardsHtml(me.onboarding && me.onboarding.cards)}</div>
+    <div class="card"><h1 style="font-size:17px">Daily study log</h1>
+      <textarea id="note" rows="2" placeholder="What did you study today?"></textarea>
+      <button id="log">Submit today's log</button>
+      <p class="muted">Recent logs: ${me.study_logs.length ? me.study_logs.join(", ") : "none yet"}</p></div>
+    <div class="card"><h1 style="font-size:17px">Sessions</h1>
+      ${me.sessions.length ? me.sessions.map((s) => `<div class="row"><div>${esc(s.title)}<div class="muted">${fmt(s.scheduled_at)} · ${s.status}</div></div>
+        ${s.status === "scheduled" ? `<button data-join="${s.id}">Join</button>` : ""}</div>`).join("") : `<p class="muted">No sessions scheduled.</p>`}
+    </div>`;
+  document.getElementById("log").onclick = async () => {
+    try { const r = await call("/api/app/study-log", { method: "POST", body: JSON.stringify({ note: document.getElementById("note").value }) }); alert("Logged for " + r.date); render(); }
+    catch (e) { alert(e.message); }
+  };
+  root.querySelectorAll("[data-join]").forEach((b) => (b.onclick = async () => { await call(`/api/app/sessions/${b.dataset.join}/join`, { method: "POST" }); render(); }));
+}
+boot();
+</script>
+</body>
+</html>

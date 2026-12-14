@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alcovia Ops – Onboarding Engine</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+</head>
+<body>
+<div id="app" v-cloak>
+  <header class="topbar">
+    <div class="brand">Alcovia <span>Ops</span></div>
+    <nav>
+      <button v-for="t in tabs" :key="t.id" :class="{active: tab===t.id}" @click="tab=t.id">
+        {{ t.label }}<span v-if="t.id==='attention' && attentionCount" class="badge">{{ attentionCount }}</span>
+      </button>
+    </nav>
+    <div class="clock" v-if="clockInfo">
+      <div>
+        <div class="clock-time">{{ fmtFull(clockInfo.now) }} IST</div>
+        <div class="clock-sub">
+          <span :class="clockInfo.in_send_window ? 'ok' : 'quiet'">{{ clockInfo.in_send_window ? 'Send window open' : 'Quiet hours' }}</span>
+          <span v-if="clockInfo.offset_hours"> · +{{ clockInfo.offset_hours }}h simulated</span>
+        </div>
+      </div>
+      <div class="ff">
+        <button @click="advance({hours:1})" title="Fast-forward 1 hour">+1h</button>
+        <button @click="advance({hours:4})" title="Fast-forward 4 hours">+4h</button>
+        <button @click="advance({hours:12})">+12h</button>
+        <button @click="advance({to_next_window:true})" title="Jump to next 08:00 IST">→ 8 AM</button>
+        <button @click="advance({to_next_job:true})" :title="clockInfo.next_job_at ? 'Next job ' + fmt(clockInfo.next_job_at) : 'No jobs'">→ next job</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="toast" v-if="toast" :class="toast.kind">{{ toast.msg }}</div>
+
+  <main>
+    <!-- ================= PIPELINE ================= -->
+    <section v-if="tab==='pipeline'">
+      <div class="stage-chips">
+        <button :class="{active: !stageFilter}" @click="stageFilter=null">All <b>{{ totalStudents }}</b></button>
+        <button v-for="(n, st) in stageCounts" :key="st" :class="{active: stageFilter===st}" @click="stageFilter=st">
+          {{ stageLabel(st) }} <b>{{ n }}</b>
+        </button>
+        <input class="search" v-model="search" placeholder="Search student / parent / phone">
+      </div>
+      <table class="grid" v-if="filteredStudents.length">
+        <thead><tr><th>Student</th><th>Parent</th><th>Stage</th><th>In stage</th><th>Reminders</th><th>Status</th><th>Last message</th><th>CRO</th></tr></thead>
+        <tbody>
+          <tr v-for="s in filteredStudents" :key="s.id" @click="openStudent(s.id)" class="click">
+            <td><b>{{ s.name }}</b><div class="muted">#{{ s.id }} · {{ s.source }}</div></td>
+            <td>{{ s.parent_name }}<div class="muted">{{ s.parent_phone }}</div></td>
+            <td><span class="pill" :class="'st-'+s.stage">{{ stageLabel(s.stage) }}</span></td>
+            <td :class="{warn: s.hours_in_stage > 24 && s.stage!=='ACTIVE'}">{{ dur(s.hours_in_stage) }}</td>
+            <td>{{ s.stage==='ACTIVE' ? '–' : s.reminders_sent }}</td>
+            <td>
+              <span v-if="s.paused" class="pill grey">Paused</span>
+              <span v-else-if="s.escalation_level===2" class="pill red">Stalled</span>
+              <span v-else-if="s.escalation_level===1" class="pill amber">Escalated</span>
+              <span v-else class="pill green">Auto</span>
+            </td>
+            <td><span v-if="s.last_notification" :class="'ns-'+s.last_notification.status">{{ s.last_notification.status }}</span>
+              <div class="muted" v-if="s.last_notification">{{ s.last_notification.step }} · {{ s.last_notification.channel }}</div></td>
+            <td>{{ s.cro }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="empty" v-else>No students yet. Use the <a href="#" @click.prevent="tab='simulator'">Simulator</a> to send a Razorpay payment or grant a trial.</div>
+    </section>
+
+    <!-- ================= ATTENTION ================= -->
+    <section v-if="tab==='attention' && attention">
+      <h2>Needs attention</h2>
+      <div class="card" v-if="attention.stuck_students.length">
+        <h3>Stuck / escalated students ({{ attention.stuck_students.length }})</h3>
+        <table class="grid"><tbody>
+          <tr v-for="s in attention.stuck_students" :key="'s'+s.id" class="click" @click="openStudent(s.id)">
+            <td><b>{{ s.name }}</b></td><td><span class="pill" :class="'st-'+s.stage">{{ stageLabel(s.stage) }}</span></td>
+            <td>{{ s.reason }}</td><td>{{ dur(s.hours_in_stage) }}</td><td>CRO: {{ s.cro }}</td></tr>
+        </tbody></table>
+      </div>
+      <div class="card" v-if="attention.failed_sends.length">
+        <h3>Failed sends ({{ attention.failed_sends.length }})</h3>
+        <table class="grid"><thead><tr><th>When</th><th>Student</th><th>Problem</th><th>To</th><th>Step</th><th>Error</th><th></th></tr></thead><tbody>
+          <tr v-for="n in attention.failed_sends" :key="'n'+n.id">
+            <td>{{ fmt(n.failed_at) }}</td>
+            <td><a href="#" @click.prevent="openStudent(n.student_id)">{{ n.student_name }}</a></td>
+            <td><span class="pill red">{{ n.category }}</span></td>
+            <td>{{ n.role }} · {{ n.channel }}<div class="muted">{{ n.to }}</div></td>
+            <td>{{ n.step }}</td><td class="muted small">{{ n.error }}</td>
+            <td><button class="sm" @click="ackNotif(n.id)">Acknowledge</button></td></tr>
+        </tbody></table>
+      </div>
+      <div class="card" v-if="attention.inactive_students.length">
+        <h3>Inactive students ({{ attention.inactive_students.length }})</h3>
+        <table class="grid"><tbody>
+          <tr v-for="s in attention.inactive_students" :key="'i'+s.id" class="click" @click="openStudent(s.id)">
+            <td><b>{{ s.name }}</b></td><td>{{ s.reason }}</td><td>CRO: {{ s.cro }}</td></tr>
+        </tbody></table>
+      </div>
+      <div class="card" v-if="attention.invalid_triggers.length">
+        <h3>Payments we could not onboard ({{ attention.invalid_triggers.length }})</h3>
+        <table class="grid"><tbody>
+          <tr v-for="t in attention.invalid_triggers" :key="'t'+t.id">
+            <td>{{ fmt(t.received_at) }}</td><td>{{ t.source }} {{ t.external_id }}</td><td class="red-text">{{ t.error }}</td>
+            <td><button class="sm" @click="ackTrigger(t.id)">Acknowledge</button></td></tr>
+        </tbody></table>
+      </div>
+      <div class="card" v-if="attention.failed_jobs.length">
+        <h3>Failed background jobs ({{ attention.failed_jobs.length }})</h3>
+        <div v-for="j in attention.failed_jobs" :key="'j'+j.id" class="muted">#{{ j.id }} {{ j.kind }} (student {{ j.student_id }}): {{ j.error }}</div>
+      </div>
+      <div class="empty" v-if="!attentionCount">All clear. Nothing needs a human right now.</div>
+    </section>
+
+    <!-- ================= OUTBOX ================= -->
+    <section v-if="tab==='outbox'">
+      <div class="row-between">
+        <h2>Outbox</h2>
+        <div class="seg">
+          <button :class="{active: outboxView==='ours'}" @click="outboxView='ours'">Notification log</button>
+          <button :class="{active: outboxView==='provider'}" @click="outboxView='provider'">Provider received (what phones/inboxes got)</button>
+        </div>
+      </div>
+      <div v-if="outboxView==='ours'">
+        <select v-model="outboxStatus"><option value="">All statuses</option><option v-for="s in ['queued','sending','delivered','sent','failed','cancelled']" :value="s">{{ s }}</option></select>
+        <table class="grid">
+          <thead><tr><th>#</th><th>Scheduled</th><th>Sent</th><th>Student</th><th>To</th><th>Channel</th><th>Step</th><th>Status</th><th>Message</th></tr></thead>
+          <tbody><tr v-for="n in outbox" :key="n.id">
+            <td class="muted">{{ n.id }}</td><td>{{ fmt(n.scheduled_for) }}</td><td>{{ fmt(n.sent_at) }}</td>
+            <td>{{ n.student_name }}</td><td>{{ n.role }}<div class="muted">{{ n.to }}</div></td>
+            <td>{{ n.channel }}<span v-if="n.fallback_of" class="muted"> (fallback)</span></td>
+            <td>{{ n.step }}<span v-if="n.is_override" class="pill grey">manual</span></td>
+            <td><span :class="'ns-'+n.status">{{ n.status }}</span><div class="muted small" v-if="n.error">{{ n.error }}</div><div class="muted small" v-if="n.attempts>1">{{ n.attempts }} attempts</div></td>
+            <td class="msg">{{ n.body }}</td></tr></tbody>
+        </table>
+      </div>
+      <div v-else>
+        <table class="grid">
+          <thead><tr><th>At</th><th>Channel</th><th>To</th><th>Message</th><th>Ref</th></tr></thead>
+          <tbody><tr v-for="m in providerLog" :key="m.id">
+            <td>{{ fmt(m.at) }}</td><td>{{ m.channel }}</td><td>{{ m.to }}</td>
+            <td class="msg"><b v-if="m.subject && m.channel==='email'">{{ m.subject }}</b><br v-if="m.subject && m.channel==='email'">{{ m.body }}</td>
+            <td class="muted small">{{ m.provider_ref }}</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= CONFIG ================= -->
+    <section v-if="tab==='config' && cfg">
+      <div class="row-between"><h2>Configuration</h2><button class="primary" @click="saveConfig">Save changes</button></div>
+      <p class="muted">Changes apply to every message scheduled from now on. No deploy needed.</p>
+      <div class="cols">
+        <div class="card">
+          <h3>Quiet hours</h3>
+          <label>Send window opens (IST)<input type="time" v-model="cfg.quiet_hours.window_start"></label>
+          <label>Send window closes (IST)<input type="time" v-model="cfg.quiet_hours.window_end"></label>
+          <label>Timezone<input v-model="cfg.timezone"></label>
+          <p class="hint">Messages due outside the window wait for the next opening. They are never dropped.</p>
+        </div>
+        <div class="card">
+          <h3>Reminders &amp; escalation</h3>
+          <label>Reminder interval (hours)<input type="number" step="0.25" v-model.number="cfg.reminders.interval_hours"></label>
+          <label>Escalate to CRO call after N reminders<input type="number" v-model.number="cfg.reminders.escalate_after"></label>
+          <label>Stop automated reminders after N<input type="number" v-model.number="cfg.reminders.max_reminders"></label>
+          <label>Flag as "stuck" after (hours in stage)<input type="number" v-model.number="cfg.reminders.stuck_after_hours"></label>
+        </div>
+        <div class="card">
+          <h3>Delivery &amp; retries</h3>
+          <label v-for="(lanes, role) in cfg.delivery" :key="role">{{ role }} lanes
+            <input :value="lanesToText(lanes)" @change="cfg.delivery[role] = textToLanes($event.target.value)">
+          </label>
+          <p class="hint">Lanes are sent in parallel, separated by "|". Inside a lane, "&gt;" means fall back. Example: <code>whatsapp&gt;sms | email</code></p>
+          <label>Max send attempts (transient errors)<input type="number" v-model.number="cfg.retries.max_attempts"></label>
+          <label>Form link valid (hours)<input type="number" v-model.number="cfg.links.form_ttl_hours"></label>
+          <label>App link valid (hours)<input type="number" v-model.number="cfg.links.app_ttl_hours"></label>
+        </div>
+        <div class="card">
+          <h3>Engagement (after onboarding)</h3>
+          <label class="check"><input type="checkbox" v-model="cfg.engagement.enabled"> Enabled</label>
+          <label>Daily study-log check (IST)<input type="time" v-model="cfg.engagement.log_check_time"></label>
+          <label>Then nudge parent after (hours)<input type="number" v-model.number="cfg.engagement.parent_nudge_delay_hours"></label>
+          <label>Escalate after N missed days<input type="number" v-model.number="cfg.engagement.inactivity_escalate_days"></label>
+          <label>Session reminder (minutes before)<input type="number" v-model.number="cfg.engagement.session_reminder_minutes_before"></label>
+          <label>Mark session missed after (minutes)<input type="number" v-model.number="cfg.engagement.session_grace_minutes"></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Message templates</h3>
+        <p class="hint">Placeholders: {student_name} {student_first_name} {parent_name} {cro_name} {cro_phone} {form_link} {app_link} {reminder_no} {stage} {hours_in_stage}</p>
+        <div class="tmpl" v-for="(t, key) in cfg.templates" :key="key">
+          <div class="tmpl-key">{{ key }}</div>
+          <input v-model="t.subject" placeholder="Subject (email)">
+          <textarea v-model="t.body" rows="2"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= QUESTION TREE ================= -->
+    <section v-if="tab==='tree' && treeText !== null">
+      <div class="row-between">
+        <h2>Onboarding question tree <span class="muted">v{{ treeVersion }}</span></h2>
+        <div><input v-model="treeNote" placeholder="Change note"> <button class="primary" @click="saveTree">Publish new version</button></div>
+      </div>
+      <p class="muted">Each question can have a <code>show_if</code> rule over EARLIER answers. A question or card whose rule depends on an unanswered or contradicting answer is never shown. Students in progress keep their pinned version.</p>
+      <div class="cols2">
+        <div>
+          <textarea class="code" v-model="treeText" spellcheck="false"></textarea>
+          <div v-if="treeErrors.length" class="errors"><div v-for="e in treeErrors">{{ e }}</div></div>
+        </div>
+        <div class="card">
+          <h3>Try it</h3>
+          <p class="hint">Walk the tree as a student would (uses the editor's content, not the published one).</p>
+          <div v-for="(v, k) in previewAnswers" :key="k" class="muted small">{{ k }} = {{ v }}</div>
+          <div v-for="c in (preview && preview.cards) || []" :key="c.id" class="cardlet"><b>{{ c.title }}</b><div>{{ c.body }}</div></div>
+          <div v-if="preview && preview.question" class="q">
+            <div class="q-text">{{ preview.question.text }}</div>
+            <template v-if="preview.question.type==='text'">
+              <input v-model="previewText"><button class="sm" @click="previewAnswer(previewText)">Next</button>
+            </template>
+            <template v-else-if="preview.question.type==='single'">
+              <button class="opt" v-for="o in preview.question.options" @click="previewAnswer(o.value)">{{ o.label || o.value }}</button>
+            </template>
+            <template v-else>
+              <label class="check" v-for="o in preview.question.options"><input type="checkbox" :value="o.value" v-model="previewMulti"> {{ o.label || o.value }}</label>
+              <button class="sm" @click="previewAnswer([...previewMulti])">Next</button>
+            </template>
+          </div>
+          <div v-if="preview && preview.done" class="ok">Onboarding complete.</div>
+          <button class="sm" @click="resetPreview">Restart preview</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SIMULATOR ================= -->
+    <section v-if="tab==='simulator'">
+      <h2>Simulator</h2>
+      <div class="cols">
+        <div class="card">
+          <h3>Razorpay payment (signed webhook)</h3>
+          <student-form :model="payForm"></student-form>
+          <label>Deliver webhook N times (tests de-duplication)<input type="number" min="1" max="5" v-model.number="payForm.deliveries"></label>
+          <button class="primary" @click="simulatePayment">Send payment.captured</button>
+        </div>
+        <div class="card">
+          <h3>Grant a trial</h3>
+          <student-form :model="trialForm"></student-form>
+          <button class="primary" @click="grantTrial">Grant trial</button>
+          <p class="hint">Double-clicking is safe: one request id per form.</p>
+        </div>
+        <div class="card">
+          <h3>Failure switches</h3>
+          <p class="hint">Contact rules: phone ending <code>000</code> = invalid number · ending <code>111</code> = not on WhatsApp (falls back to SMS) · email containing <code>bounce</code> bounces after 2 min · containing <code>invalid</code> is rejected.</p>
+          <div v-if="cfg">
+            <label class="check" v-for="ch in ['whatsapp','sms','email']" :key="ch">
+              <input type="checkbox" v-model="cfg.simulation.outage[ch]" @change="saveSim"> {{ ch }} outage (transient → retries)
+            </label>
+            <label>Random flaky rate (0–1)<input type="number" step="0.1" min="0" max="1" v-model.number="cfg.simulation.flaky_rate" @change="saveSim"></label>
+          </div>
+        </div>
+        <div class="card" v-if="metrics">
+          <h3>Metrics</h3>
+          <div class="funnel">
+            <div v-for="(v,k) in metrics.funnel" :key="k"><b>{{ v }}</b><span>{{ k.replace('_',' ') }}</span></div>
+          </div>
+          <div class="muted small">Median hours: paid→form {{ metrics.median_hours.paid_to_form ?? '–' }}, form→login {{ metrics.median_hours.form_to_login ?? '–' }}, paid→onboarded {{ metrics.median_hours.paid_to_onboarded ?? '–' }}</div>
+          <div class="muted small">Zero-touch rate (onboarded without escalation): {{ Math.round(metrics.zero_touch_rate*100) }}%</div>
+          <div class="muted small">Notifications: <span v-for="(v,k) in metrics.notifications_by_status">{{ k }} {{ v }} · </span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= STUDENT DRAWER ================= -->
+  <div class="drawer-bg" v-if="detail" @click.self="detail=null">
+    <aside class="drawer">
+      <div class="row-between">
+        <div>
+          <h2>{{ detail.student.name }} <span class="pill" :class="'st-'+detail.student.stage">{{ stageLabel(detail.student.stage) }}</span></h2>
+          <div class="muted">#{{ detail.student.id }} · {{ detail.student.source }} · CRO {{ detail.student.cro }} · in stage {{ dur(detail.student.hours_in_stage) }}</div>
+        </div>
+        <button @click="detail=null">✕</button>
+      </div>
+
+      <div class="actions">
+        <button v-if="!detail.student.paused" @click="act('pause')">Pause automation</button>
+        <button v-else class="primary" @click="act('resume')">Resume automation</button>
+        <button v-if="detail.student.escalation_level===2 && !detail.student.paused" class="primary" @click="act('resume')">Restart reminders</button>
+        <template v-if="['AWAITING_PARENT_FORM','AWAITING_APP_LOGIN'].includes(detail.student.stage)">
+          <button @click="resend()">Resend current step</button>
+          <label class="check small"><input type="checkbox" v-model="resendOpts.ignore_quiet_hours"> send now even in quiet hours</label>
+          <label class="check small"><input type="checkbox" v-model="resendOpts.rotate_link"> new link (revoke old)</label>
+        </template>
+        <template v-if="detail.student.stage==='ACTIVE'">
+          <button @click="addSession">Schedule mentor session in 90 min</button>
+        </template>
+      </div>
+
+      <div class="cols2">
+        <div class="card">
+          <h3>Contact</h3>
+          <label>Parent ({{ detail.student.parent_name }}) phone<input v-model="contact.parent_phone"></label>
+          <label>Parent email<input v-model="contact.parent_email"></label>
+          <label>Student phone<input v-model="contact.student_phone"></label>
+          <button class="sm" @click="saveContact">Update contact</button>
+        </div>
+        <div class="card">
+          <h3>Progress</h3>
+          <div class="facts">
+            <div v-for="(v,k) in detail.facts" :key="k" :class="{done: v}"><span>{{ factLabel(k) }}</span><b>{{ v ? fmt(v) : '—' }}</b></div>
+          </div>
+          <div class="links">
+            <div v-if="detail.links.parent_form">Parent form: <a :href="detail.links.parent_form" target="_blank">open as parent ↗</a></div>
+            <div v-if="detail.links.app">App link: <a :href="detail.links.app" target="_blank">open as student ↗</a></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" v-if="detail.scheduled_jobs.length">
+        <h3>Scheduled next</h3>
+        <div v-for="j in detail.scheduled_jobs" :key="j.id" class="small">
+          <b>{{ fmt(j.run_at) }}</b> · {{ jobLabel(j) }} <span class="muted">({{ j.status }})</span> <span class="red-text" v-if="j.error">{{ j.error }}</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Notification history ({{ detail.notifications.length }})</h3>
+        <table class="grid compact">
+          <thead><tr><th>Scheduled</th><th>Sent</th><th>To</th><th>Channel</th><th>Step</th><th>Status</th></tr></thead>
+          <tbody><tr v-for="n in detail.notifications.slice().reverse()" :key="n.id" :title="n.body">
+            <td>{{ fmt(n.scheduled_for) }}</td><td>{{ fmt(n.sent_at) }}</td><td>{{ n.role }}</td>
+            <td>{{ n.channel }}<span v-if="n.fallback_of" class="muted"> ↩</span></td><td>{{ n.step }}</td>
+            <td><span :class="'ns-'+n.status">{{ n.status }}</span><div class="muted small" v-if="n.error">{{ n.error }}</div></td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="cols2">
+        <div class="card">
+          <h3>Timeline</h3>
+          <div v-for="(e,i) in detail.timeline.slice().reverse()" :key="i" class="tl"><span class="muted">{{ fmt(e.at) }}</span> {{ e.message }}</div>
+        </div>
+        <div class="card">
+          <h3>Onboarding answers <span class="muted" v-if="detail.tree_version">(tree v{{ detail.tree_version }})</span></h3>
+          <div v-for="a in detail.answers" :key="a.question_id" class="small"><b>{{ a.question_id }}</b>: {{ a.value }}</div>
+          <div v-if="!detail.answers.length" class="muted">None yet</div>
+          <h3 v-if="detail.form_data">Parent form</h3>
+          <div v-for="(v,k) in detail.form_data || {}" :key="k" class="small"><b>{{ k }}</b>: {{ v }}</div>
+          <h3 v-if="detail.sessions.length">Sessions</h3>
+          <div v-for="m in detail.sessions" :key="m.id" class="small">{{ fmt(m.scheduled_at) }} · {{ m.title }} · <b>{{ m.status }}</b></div>
+          <h3 v-if="detail.study_logs.length">Study logs</h3>
+          <div class="small">{{ detail.study_logs.join(', ') }}</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
