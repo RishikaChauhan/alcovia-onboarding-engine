@@ -1,4 +1,3 @@
-"""Parent-facing form and the mock student app (stands in for the Android app)."""
 from pathlib import Path
 
 from fastapi import APIRouter, Header, HTTPException
@@ -18,7 +17,7 @@ def _err(e: PipelineError):
     raise HTTPException(e.status, str(e))
 
 
-# ------------------------------------------------------------ parent form
+# parent form
 
 @router.get("/onboard/{token}", response_class=HTMLResponse)
 def form_page(token: str):
@@ -42,7 +41,7 @@ def form_submit(token: str, data: dict):
         _err(e)
 
 
-# ------------------------------------------------------------ mock app
+# mock app
 
 @router.get("/app/install/{token}", response_class=HTMLResponse)
 def install_page(token: str):

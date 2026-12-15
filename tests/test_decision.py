@@ -26,8 +26,7 @@ def test_no_exam_never_shows_exam_questions_or_content():
 
 
 def test_exhaustive_paths_never_contradict():
-    """Walk every combination of single-choice answers: no visible question's
-    condition is ever false given the answers so far."""
+    # try every combination of answers, no shown question should have a false rule
     singles = {q["id"]: [o["value"] for o in q["options"]] for q in DEFAULT_TREE["questions"] if q["type"] == "single"}
     for combo in itertools.product(*singles.values()):
         pick = dict(zip(singles, combo))

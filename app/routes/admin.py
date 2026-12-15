@@ -1,4 +1,3 @@
-"""Admin API: pipeline, history, overrides, config, attention, metrics, simulator."""
 import json
 import statistics
 import uuid
@@ -58,7 +57,7 @@ def _notif(n: Notification) -> dict:
             "acknowledged": n.acknowledged}
 
 
-# ------------------------------------------------------------------ pipeline
+# pipeline
 
 @router.get("/students")
 def list_students(stage: str | None = None, q: str | None = None):
@@ -119,8 +118,7 @@ def student_detail(sid: int):
 
 @router.post("/trials")
 def grant_trial(body: dict):
-    """body.request_id is generated once per form-open by the UI, so a
-    double-click or a retry never creates two onboardings."""
+    # request_id stops double submit creating two students
     request_id = body.get("request_id") or str(uuid.uuid4())
 
     def run():
@@ -170,7 +168,7 @@ def add_session(sid: int, body: dict):
         return {"ok": True, "session_id": ms.id}
 
 
-# ------------------------------------------------------------------ outbox & attention
+# outbox & attention
 
 @router.get("/notifications")
 def notifications(status: str | None = None, limit: int = 200):
@@ -185,7 +183,6 @@ def notifications(status: str | None = None, limit: int = 200):
 
 @router.get("/provider-outbox")
 def provider_outbox(limit: int = 200):
-    """Exactly what the mock providers 'sent' to phones/inboxes."""
     with session_scope() as s:
         rows = s.scalars(select(ProviderMessage).order_by(ProviderMessage.id.desc()).limit(limit)).all()
         return [{"id": r.id, "channel": r.channel, "to": r.to, "subject": r.subject, "body": r.body,
@@ -200,8 +197,7 @@ def attention():
         failed = s.scalars(select(Notification).where(Notification.status == "failed",
                                                       Notification.acknowledged.is_(False))
                            .order_by(Notification.id.desc())).all()
-        # A failure that a later fallback recovered (e.g. not on WhatsApp ->
-        # SMS delivered) is handled; don't make ops look at it.
+        # skip failures where the fallback worked (eg whatsapp failed, sms went)
         parents = dict(s.execute(select(Notification.id, Notification.parent_notification_id)
                                  .where(Notification.parent_notification_id.is_not(None))).all())
         recovered = set()
@@ -263,7 +259,6 @@ def ack_trigger(tid: int):
 
 @router.post("/students/{sid}/contact")
 def update_contact(sid: int, body: dict):
-    """Fix a bad number/email from Needs Attention, then resend."""
     def run():
         with session_scope() as s:
             st = pipeline.lock_student(s, sid)
@@ -279,7 +274,7 @@ def update_contact(sid: int, body: dict):
     return _wrap(run)
 
 
-# ------------------------------------------------------------------ config
+# config
 
 @router.get("/config")
 def get_config():
@@ -327,7 +322,7 @@ def preview_tree(body: dict):
     return decision.next_step(tree, body.get("answers") or {})
 
 
-# ------------------------------------------------------------------ metrics
+# metrics
 
 @router.get("/metrics")
 def metrics():
@@ -364,7 +359,7 @@ def metrics():
         }
 
 
-# ------------------------------------------------------------------ simulator / clock
+# simulator / clock
 
 @router.get("/clock")
 def get_clock():
@@ -384,7 +379,7 @@ def advance(body: dict):
     if body.get("to_next_window"):
         with session_scope() as s:
             cfg = settings_store.get_all(s)
-        # Jump to the next window opening (e.g. next 08:00 IST).
+        # next 8am
         tz, start = cfg["timezone"], cfg["quiet_hours"]["window_start"]
         now = clock.now()
         target = at_local_time(local_date(now, tz), start, tz)
@@ -403,8 +398,7 @@ def advance(body: dict):
 
 @router.post("/sim/payment")
 def simulate_payment(body: dict):
-    """Builds a signed Razorpay payment.captured webhook and posts it through
-    the real handler. `deliveries` > 1 replays the identical webhook."""
+    # builds a signed payment.captured webhook and sends it through the real handler
     pay_id = body.get("payment_id") or f"pay_{uuid.uuid4().hex[:14]}"
     evt = {"entity": "event", "event": "payment.captured", "contains": ["payment"],
            "payload": {"payment": {"entity": {

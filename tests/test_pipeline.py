@@ -170,7 +170,7 @@ def test_transient_outage_retries_then_succeeds(client):
 
 
 def test_crash_mid_send_does_not_duplicate(client):
-    """Simulate: provider accepted, then process died before we recorded it."""
+    # provider got it but we crashed before saving
     set_ist("2026-12-15 10:00")
     pay(client)
     from app import providers

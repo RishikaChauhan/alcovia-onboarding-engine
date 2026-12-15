@@ -1,11 +1,4 @@
-"""Stage 6: ongoing monitoring & nudges (same jobs/outbox/quiet-hours rails).
-
-* Daily study log: at log_check_time IST, if no log today -> nudge student;
-  parent_nudge_delay_hours later, if still none -> nudge parent.
-* N consecutive missed days -> escalate to CRO with context (once per streak).
-* Mentor/class session: reminder before; if not attended by start+grace ->
-  mark missed and notify student, parent and CRO.
-"""
+# stage 6 - daily study log nudges, missed-day escalation, session reminders
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
@@ -99,7 +92,7 @@ def submit_study_log(session: Session, s: Student, note: str | None) -> StudyLog
     return row
 
 
-# ---------------------------------------------------------------- sessions
+# sessions
 
 def _fmt_local(dt: datetime, tz: str) -> str:
     from zoneinfo import ZoneInfo
@@ -133,7 +126,7 @@ def handle_session_reminder(session: Session, job) -> None:
     cfg = settings_store.get_all(session)
     if ms.status != "scheduled" or s.paused:
         return None
-    # expires_at: a reminder pushed past the start by quiet hours is useless.
+    # no point sending the reminder after the session started
     dispatch(session, s, "student", "session_reminder_student", f"sessrem:{ms.id}", _session_ctx(ms, cfg["timezone"]),
              step="session_reminder", expires_at=ms.scheduled_at)
     return None

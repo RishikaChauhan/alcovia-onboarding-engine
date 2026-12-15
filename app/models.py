@@ -13,7 +13,7 @@ class Stage:
     IN_APP_ONBOARDING = "IN_APP_ONBOARDING"
     ACTIVE = "ACTIVE"
     ORDER = [AWAITING_PARENT_FORM, AWAITING_APP_LOGIN, IN_APP_ONBOARDING, ACTIVE]
-    # Stages where the parent/student owes us an action and reminders run.
+    # stages where we keep sending reminders
     REMINDER_STAGES = [AWAITING_PARENT_FORM, AWAITING_APP_LOGIN]
 
 
@@ -34,15 +34,13 @@ class Student(Base):
     parent_name: Mapped[str] = mapped_column(String(120))
     parent_phone: Mapped[str] = mapped_column(String(20))
     parent_email: Mapped[str] = mapped_column(String(200))
-    # parent phone + normalised student name; stops a trial and a later payment
-    # for the same kid from onboarding them twice.
+    # parent phone + student name, so trial then payment for same kid = one student
     natural_key: Mapped[str] = mapped_column(String(200), index=True)
     cro_id: Mapped[int] = mapped_column(ForeignKey("cros.id"))
     source: Mapped[str] = mapped_column(String(20))  # payment | trial
     source_ref: Mapped[str] = mapped_column(String(120))
 
-    # Stage is DERIVED from the fact timestamps below (pipeline.derive_stage);
-    # it is never set directly, so it cannot drift from reality.
+    # don't set stage directly, it's computed from these timestamps (derive_stage)
     stage: Mapped[str] = mapped_column(String(40), index=True)
     stage_entered_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
@@ -67,8 +65,7 @@ class Student(Base):
 
 
 class TriggerEvent(Base):
-    """Every inbound trigger (webhook or admin trial). The unique constraint on
-    (source, external_id) is the idempotency gate for Stage 1."""
+    # payment webhooks + trials. unique (source, external_id) = no duplicate enrolments
     __tablename__ = "trigger_events"
     __table_args__ = (UniqueConstraint("source", "external_id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -95,8 +92,6 @@ class TimelineEvent(Base):
 
 
 class Job(Base):
-    """Durable scheduler. Everything time-based (reminders, sends, retries,
-    nudges) is a row here, so a restart loses nothing."""
     __tablename__ = "jobs"
     __table_args__ = (Index("ix_jobs_due", "status", "run_at"),)
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -115,7 +110,6 @@ class Job(Base):
 
 
 class Notification(Base):
-    """Our outbox: one row per (message, recipient, channel attempt chain link)."""
     __tablename__ = "notifications"
     id: Mapped[int] = mapped_column(primary_key=True)
     student_id: Mapped[int | None] = mapped_column(ForeignKey("students.id"), index=True)
@@ -147,8 +141,7 @@ class Notification(Base):
 
 
 class ProviderMessage(Base):
-    """What the (mock) SMS/WhatsApp/email provider actually received.
-    Lives apart from our outbox on purpose: it plays the external system."""
+    # what the fake provider received (kept separate from our outbox)
     __tablename__ = "provider_messages"
     id: Mapped[int] = mapped_column(primary_key=True)
     idempotency_key: Mapped[str] = mapped_column(String(300), unique=True)

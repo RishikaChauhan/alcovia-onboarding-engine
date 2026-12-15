@@ -1,6 +1,4 @@
-"""Send-window logic. All math happens in the configured timezone (IST by
-default) via zoneinfo, so the server's own TZ never matters. Input and output
-are tz-aware UTC datetimes."""
+# send window checks, done in IST (config timezone) so server tz doesn't matter
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -12,8 +10,7 @@ def _parse(hhmm: str) -> time:
 
 def next_allowed(at: datetime, window_start: str = "08:00", window_end: str = "20:00",
                  tz: str = "Asia/Kolkata") -> datetime:
-    """Earliest moment >= `at` that falls inside [window_start, window_end) local time.
-    A reminder due at 22:00 IST returns 08:00 IST the next day; never skipped."""
+    # next time >= at that's inside the send window (22:00 -> 08:00 next day)
     zone = ZoneInfo(tz)
     local = at.astimezone(zone)
     start, end = _parse(window_start), _parse(window_end)

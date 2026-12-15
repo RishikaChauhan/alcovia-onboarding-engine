@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Alcovia Ops – Onboarding Engine</title>
+<title>Alcovia admin</title>
 <link rel="stylesheet" href="style.css">
 <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
 </head>
 <body>
 <div id="app" v-cloak>
   <header class="topbar">
-    <div class="brand">Alcovia <span>Ops</span></div>
+    <div class="brand">Alcovia <span>admin</span></div>
     <nav>
       <button v-for="t in tabs" :key="t.id" :class="{active: tab===t.id}" @click="tab=t.id">
         {{ t.label }}<span v-if="t.id==='attention' && attentionCount" class="badge">{{ attentionCount }}</span>
@@ -37,7 +37,7 @@
   <div class="toast" v-if="toast" :class="toast.kind">{{ toast.msg }}</div>
 
   <main>
-    <!-- ================= PIPELINE ================= -->
+    <!-- pipeline -->
     <section v-if="tab==='pipeline'">
       <div class="stage-chips">
         <button :class="{active: !stageFilter}" @click="stageFilter=null">All <b>{{ totalStudents }}</b></button>
@@ -70,7 +70,7 @@
       <div class="empty" v-else>No students yet. Use the <a href="#" @click.prevent="tab='simulator'">Simulator</a> to send a Razorpay payment or grant a trial.</div>
     </section>
 
-    <!-- ================= ATTENTION ================= -->
+    <!-- attention -->
     <section v-if="tab==='attention' && attention">
       <h2>Needs attention</h2>
       <div class="card" v-if="attention.stuck_students.length">
@@ -115,7 +115,7 @@
       <div class="empty" v-if="!attentionCount">All clear. Nothing needs a human right now.</div>
     </section>
 
-    <!-- ================= OUTBOX ================= -->
+    <!-- outbox -->
     <section v-if="tab==='outbox'">
       <div class="row-between">
         <h2>Outbox</h2>
@@ -148,7 +148,7 @@
       </div>
     </section>
 
-    <!-- ================= CONFIG ================= -->
+    <!-- config -->
     <section v-if="tab==='config' && cfg">
       <div class="row-between"><h2>Configuration</h2><button class="primary" @click="saveConfig">Save changes</button></div>
       <p class="muted">Changes apply to every message scheduled from now on. No deploy needed.</p>
@@ -198,7 +198,7 @@
       </div>
     </section>
 
-    <!-- ================= QUESTION TREE ================= -->
+    <!-- question tree -->
     <section v-if="tab==='tree' && treeText !== null">
       <div class="row-between">
         <h2>Onboarding question tree <span class="muted">v{{ treeVersion }}</span></h2>
@@ -234,7 +234,7 @@
       </div>
     </section>
 
-    <!-- ================= SIMULATOR ================= -->
+    <!-- simulator -->
     <section v-if="tab==='simulator'">
       <h2>Simulator</h2>
       <div class="cols">
@@ -273,7 +273,7 @@
     </section>
   </main>
 
-  <!-- ================= STUDENT DRAWER ================= -->
+  <!-- student drawer -->
   <div class="drawer-bg" v-if="detail" @click.self="detail=null">
     <aside class="drawer">
       <div class="row-between">

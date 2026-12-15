@@ -1,17 +1,7 @@
-"""Outbox + delivery. Duplicate-proofing works in three layers:
-
-1. Every logical message has a deterministic idempotency_key
-   (e.g. reminder:42:AWAITING_PARENT_FORM:c0:n3:parent:0:whatsapp), UNIQUE in
-   the notifications table -> the same reminder can't be queued twice.
-2. The send job marks the row 'sending' and commits BEFORE calling the
-   provider. If we crash after the provider accepted, the retry sees
-   'sending' and asks the provider (by the same key) instead of resending.
-3. The key is passed to the provider, which dedupes on it too.
-
-Nothing fails silently: transient errors retry with backoff, permanent errors
-fall back to the next channel in the lane, and an exhausted lane alerts the
-CRO and shows in Needs Attention.
-"""
+# outbox. each message has a fixed idempotency key, and the row is set to
+# 'sending' before we call the provider so a crash doesn't cause a double send
+# (we check with the provider instead). failed channel -> next channel in the
+# lane -> CRO alert if the whole lane fails.
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -71,7 +61,6 @@ def _addresses(student: Student, role: str) -> dict:
 def dispatch(session: Session, student: Student, role: str, template_key: str, key_base: str, ctx: dict, *,
              step: str, stage_guard: str | None = None, is_override: bool = False,
              ignore_quiet_hours: bool = False, expires_at: datetime | None = None) -> list[Notification]:
-    """Queue one logical message to one role across all its delivery lanes."""
     cfg = settings_store.get_all(session)
     tmpl = cfg["templates"][template_key]
     subject, body = render(tmpl, {**base_ctx(student), **ctx})
@@ -140,7 +129,7 @@ def _fail(session: Session, n: Notification, kind: str, error: str) -> None:
                 ignore_quiet_hours=n.ignore_quiet_hours, expires_at=n.expires_at, cfg=cfg, parent_id=n.id)
         timeline(session, n.student_id, "fallback", f"Falling back to {nxt} for {n.step} ({n.recipient_role})")
     elif n.recipient_role != "cro":
-        # Lane exhausted: a human needs to know.
+        # nothing left to try, tell the CRO
         dispatch(session, student, "cro", "cro_delivery_failed", f"deliveryfail:{n.id}",
                  {"recipient_role": n.recipient_role, "failed_step": n.step,
                   "failed_address": n.recipient_address, "failed_error": error},
@@ -173,7 +162,7 @@ def handle_send(session: Session, job) -> datetime | None:
             return allowed  # retry/backoff landed in quiet hours -> wait for 8 AM
 
     if n.status == "sending":
-        # We crashed mid-send last time. Ask the provider before resending.
+        # crashed mid-send last time, check with provider before resending
         prior = providers.lookup(n.idempotency_key)
         if prior:
             _mark_sent(session, n, prior.provider_ref, "delivered")
@@ -212,7 +201,6 @@ def handle_send(session: Session, job) -> datetime | None:
 
 
 def apply_provider_status(session: Session, provider_ref: str, status: str, error: str | None = None) -> bool:
-    """Delivery-receipt webhook handler (real providers call this)."""
     n = session.scalars(select(Notification).where(Notification.provider_ref == provider_ref)).first()
     if n is None:
         return False

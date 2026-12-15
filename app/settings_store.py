@@ -1,5 +1,4 @@
-"""Admin-editable business rules. Defaults live here; anything the admin saves
-is stored in the `settings` table and deep-merged over the defaults."""
+# business rules the admin can edit. defaults here, overrides in settings table.
 import copy
 
 from sqlalchemy.orm import Session
@@ -11,20 +10,18 @@ DEFAULTS: dict = {
     "timezone": "Asia/Kolkata",
     "quiet_hours": {"window_start": "08:00", "window_end": "20:00"},
     "reminders": {
-        # 4h inside a 12h window = at most 3 nudges a day.
+        # 4h in a 12h window = max 3 a day
         "interval_hours": 4,
-        # After 3 unanswered reminders (~1 working day) a human should call.
+        # after 3 reminders the CRO should call
         "escalate_after": 3,
-        # After 6 (~2 working days) automated nagging stops: more messages hurt
-        # trust and WhatsApp sender quality; the CRO owns it from here.
+        # after 6 stop messaging, too many msgs annoys parents. CRO takes over
         "max_reminders": 6,
-        # Any non-active student sitting in one stage this long is "stuck".
+        # flag as stuck after this many hours in one stage
         "stuck_after_hours": 48,
     },
     "links": {"form_ttl_hours": 168, "app_ttl_hours": 336},
     "retries": {"max_attempts": 3, "backoff_minutes": [1, 5, 15]},
-    # Each role gets one or more "lanes"; a lane is a fallback chain.
-    # Parent: phone lane (WhatsApp, then SMS) AND an email lane, in parallel.
+    # each lane is a fallback list. parent gets phone (whatsapp->sms) and email both
     "delivery": {
         "parent": [["whatsapp", "sms"], ["email"]],
         "student": [["whatsapp", "sms"]],
@@ -39,7 +36,7 @@ DEFAULTS: dict = {
         "session_grace_minutes": 30,
     },
     "simulation": {
-        # Mock-provider failure switches (for demoing retries/fallbacks).
+        # for testing retries
         "outage": {"whatsapp": False, "sms": False, "email": False},
         "flaky_rate": 0.0,
     },

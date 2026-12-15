@@ -32,8 +32,7 @@ class Base(DeclarativeBase):
 
 
 class UTCDateTime(TypeDecorator):
-    """Stores naive UTC, always returns tz-aware UTC. Refuses naive input so a
-    local-time bug can never sneak into the scheduler."""
+    # store naive utc, always hand back aware utc. naive input is rejected.
 
     impl = DateTime
     cache_ok = True

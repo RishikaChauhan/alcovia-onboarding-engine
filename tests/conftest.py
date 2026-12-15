@@ -18,7 +18,6 @@ IST = ZoneInfo("Asia/Kolkata")
 
 
 def set_ist(text: str) -> None:
-    """Put the virtual clock at an exact IST wall time, e.g. '2026-12-15 17:00'."""
     target = datetime.fromisoformat(text).replace(tzinfo=IST)
     clock.load((target - clock.real_now()).total_seconds())
 

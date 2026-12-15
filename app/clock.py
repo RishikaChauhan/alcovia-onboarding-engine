@@ -1,6 +1,4 @@
-"""Virtual clock. now() = real UTC time + an offset that the admin can push
-forward ("fast-forward") to demo reminders without waiting. The offset is
-persisted so a restart keeps the simulated time. Time only moves forward."""
+# clock with an offset so we can fast forward for testing. saved in db.
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -27,7 +25,6 @@ def load(seconds: float) -> None:
 
 
 def set_now(target: datetime) -> None:
-    """Move the virtual clock to `target` (never backwards) and persist it."""
     global _offset
     with _lock:
         new_offset = target - real_now()

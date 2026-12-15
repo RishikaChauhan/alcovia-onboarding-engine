@@ -1,17 +1,7 @@
-"""Mock SMS / WhatsApp / email providers.
-
-Behaves like a real provider that supports idempotency keys: sending twice
-with the same key returns the original message instead of sending again.
-Writes in its OWN transaction (it plays an external system).
-
-Deterministic failure rules for demos:
-  phone ending 000      -> invalid number (permanent, sms + whatsapp)
-  phone ending 111      -> not on WhatsApp (permanent, whatsapp only -> SMS fallback)
-  email containing 'invalid' -> rejected (permanent)
-  email containing 'bounce'  -> accepted, then bounces ~2 min later (async)
-  settings.simulation.outage[channel] -> transient failure (retries)
-  settings.simulation.flaky_rate      -> random transient failures
-"""
+# fake sms/whatsapp/email providers for local testing.
+# phone ending 000 = invalid number, 111 = not on whatsapp,
+# email with "invalid" = rejected, "bounce" = bounces after ~2 min.
+# simulation.outage / flaky_rate in config give temporary failures.
 import random
 import uuid
 from datetime import timedelta
@@ -39,7 +29,6 @@ def lookup(idempotency_key: str) -> ProviderMessage | None:
 
 
 def send(channel: str, to: str, subject: str | None, body: str, idempotency_key: str, sim: dict) -> dict:
-    """Returns {"provider_ref", "status": delivered|sent, "async_bounce": bool}."""
     existing = lookup(idempotency_key)
     if existing:
         return {"provider_ref": existing.provider_ref, "status": "delivered", "async_bounce": False, "deduped": True}

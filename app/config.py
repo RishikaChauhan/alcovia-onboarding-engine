@@ -1,5 +1,3 @@
-"""Process-level settings (env vars). Business rules live in the DB (see settings_store.py)
-so ops can change them from the admin panel without a deploy."""
 import os
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./alcovia.db")

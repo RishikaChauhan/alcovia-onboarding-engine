@@ -1,4 +1,3 @@
-"""Inbound webhooks: Razorpay payments and provider delivery receipts."""
 import hashlib
 import hmac
 import json
@@ -28,8 +27,7 @@ def process_razorpay(body: bytes, signature: str | None, event_id: str | None) -
     payment = evt["payload"]["payment"]["entity"]
     if payment.get("status") != "captured":
         return {"ok": True, "ignored": f"payment status {payment.get('status')}"}
-    # Dedupe on payment id (not event id): payment.captured and order.paid
-    # both fire for one payment, and Razorpay retries with the same payment.
+    # dedupe on payment id, captured + order.paid both come for the same payment
     notes = payment.get("notes") or {}
     with session_scope() as s:
         student, outcome = enroll(s, source="payment", external_id=payment["id"], event_type=etype,
@@ -41,14 +39,12 @@ def process_razorpay(body: bytes, signature: str | None, event_id: str | None) -
 async def razorpay_webhook(request: Request, x_razorpay_signature: str | None = Header(None),
                            x_razorpay_event_id: str | None = Header(None)):
     body = await request.body()
-    # Always 2xx for duplicates/invalid-details so Razorpay stops retrying;
-    # invalid details are recorded and surface in Needs Attention.
+    # return 200 anyway so razorpay doesn't keep retrying
     return process_razorpay(body, x_razorpay_signature, x_razorpay_event_id)
 
 
 @router.post("/provider-status")
 async def provider_status(payload: dict):
-    """Delivery receipts from SMS/WhatsApp/email providers (normalised)."""
     with session_scope() as s:
         found = notify.apply_provider_status(s, payload["provider_ref"], payload["status"], payload.get("error"))
     return {"ok": found}

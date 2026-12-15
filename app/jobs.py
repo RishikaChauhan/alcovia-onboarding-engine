@@ -1,13 +1,6 @@
-"""Durable job queue on the main database (no extra infra).
-
-* enqueue() is called inside the caller's transaction, so "student moved to
-  stage X" and "reminder scheduled" commit together or not at all.
-* dedupe_key is UNIQUE: scheduling the same reminder twice is a no-op.
-* Claiming is a conditional UPDATE (pending & due, or running with an expired
-  lease). Safe with many workers; on Postgres add SKIP LOCKED for throughput.
-* If the process dies mid-job the lease expires and another run picks it up.
-  Handlers are written to be re-runnable (they check state before acting).
-"""
+# simple job queue in the db. jobs are added in the same transaction as the
+# state change, dedupe_key is unique, and a job is claimed with a lease so if
+# the process dies another run picks it up.
 import logging
 import threading
 from datetime import datetime, timedelta
@@ -23,8 +16,7 @@ from app.models import Job
 
 log = logging.getLogger("jobs")
 
-# One process-wide lock so the background worker and an admin "fast-forward"
-# never run jobs at the same time inside this process.
+# worker thread and fast forward share this lock
 LOCK = threading.RLock()
 HANDLERS: dict[str, Callable[[Session, Job], datetime | None]] = {}
 
@@ -83,7 +75,7 @@ def _execute(job_id: int) -> None:
         else:
             job.status, job.finished_at, job.locked_until = "done", clock.now(), None
         s.commit()
-    except Exception as e:  # noqa: BLE001 - every failure is recorded, never swallowed
+    except Exception as e:
         s.rollback()
         log.exception("job %s failed", job_id)
         with SessionLocal() as s2:
@@ -119,8 +111,7 @@ def next_due_at() -> datetime | None:
 
 
 def advance(seconds: float) -> dict:
-    """Fast-forward: walk the clock job-by-job up to the target so every job
-    runs at (virtually) its own scheduled time, exactly as in real life."""
+    # run jobs one by one up to target so each runs at its own time
     with LOCK:
         target = clock.now() + timedelta(seconds=seconds)
         ran = 0
@@ -158,6 +149,6 @@ class Worker:
             try:
                 with LOCK:
                     run_due_jobs()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("worker tick failed")
             self._stop.wait(config.WORKER_POLL_SECONDS)

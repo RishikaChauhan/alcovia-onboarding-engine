@@ -1,23 +1,10 @@
-"""Adaptive onboarding decision model (rule-based, admin-editable).
-
-Tree = ordered `questions` + `content` cards, each with an optional `show_if`
-condition over earlier answers. Next question = first unanswered question
-whose condition is TRUE.
-
-Why this guarantees "never contradict an answer":
-* Conditions are three-valued: anything that references an unanswered
-  question evaluates to FALSE (we only show what we *know* applies).
-* The validator forces conditions to reference only EARLIER questions and
-  only real option values -> no cycles, no typos silently hiding/showing things.
-* The server only accepts an answer for the question it currently offers.
-* If an earlier answer changes, answers to questions that are no longer
-  visible are pruned, so stale branches can't leak back.
-
-Condition grammar:
-  {"q": "id", "eq": v} | {"q": "id", "ne": v} | {"q": "id", "in": [..]}
-  {"q": "id", "not_in": [..]} | {"q": "id", "includes": v}  (multi-select)
-  {"q": "id", "exists": true} | {"all": [..]} | {"any": [..]} | {"not": cond}
-"""
+# onboarding question tree. rules only look at earlier answers and an
+# unanswered question makes a rule false, so we never ask something that
+# contradicts what the student already said.
+#
+# show_if format:
+#   {"q": id, "eq"/"ne"/"includes": v}, {"q": id, "in"/"not_in": [...]},
+#   {"q": id, "exists": true}, {"all": [...]}, {"any": [...]}, {"not": {...}}
 from typing import Any
 
 QTYPES = {"single", "multi", "text"}
@@ -182,7 +169,7 @@ def _check_cond(cond, earlier: dict[str, dict], where: str) -> list[str]:
     errs = []
     try:
         evaluate(cond, {})
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return [f"{where}: bad condition: {e}"]
     for ref in _refs(cond):
         if ref not in earlier:
@@ -202,7 +189,7 @@ def visible_questions(tree: dict, answers: dict) -> list[dict]:
 
 
 def prune(tree: dict, answers: dict) -> dict:
-    """Drop answers to questions that are no longer visible (iterate to a fixpoint)."""
+    # remove answers for questions that aren't visible anymore (repeat till stable)
     current = dict(answers)
     while True:
         vis = {q["id"] for q in visible_questions(tree, current)}

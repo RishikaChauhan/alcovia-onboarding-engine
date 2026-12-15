@@ -1,10 +1,5 @@
-"""Secure, expiring, per-student links.
-
-raw token = base64url(HMAC-SHA256(SECRET_KEY, nonce)). We store the nonce and
-sha256(raw) only. Lookup is by hash, so a DB leak does not leak live links, yet
-we can re-derive the raw token to put the *same* link in reminders (old
-messages keep working until expiry). 256 bits of entropy, not guessable,
-and each token is bound to exactly one student + purpose."""
+# per-student links. token = hmac(secret, nonce); we only store the nonce and
+# a sha256 of the token, and can rebuild the same link for reminders.
 import base64
 import hashlib
 import hmac
@@ -43,8 +38,7 @@ def issue(session: Session, student: Student, purpose: str, ttl_hours: float, re
 
 
 def get_or_issue(session: Session, student: Student, purpose: str, ttl_hours: float) -> str:
-    """Reuse the live link if there is one, otherwise mint a fresh one (e.g.
-    the original expired before a late reminder)."""
+    # reuse current link if still valid, else make a new one
     now = clock.now()
     tok = session.scalars(select(AccessToken).where(
         AccessToken.student_id == student.id, AccessToken.purpose == purpose,
