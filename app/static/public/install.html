@@ -20,9 +20,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
   if (!res.ok) { card.innerHTML = `<div class="err">This link is invalid or has expired. Ask your Alcovia CRO for a new one.</div>`; return; }
   const d = await res.json();
   card.innerHTML = `
-    <h1>Hi ${esc(d.student_first_name)}! 👋</h1>
+    <h1>Hi ${esc(d.student_first_name)}</h1>
     <p class="sub">Step 1: download and install the Alcovia app.<br>Step 2: open it – this link logs you in automatically (deep link), no password needed.</p>
-    <button class="ghost" onclick="alert('Mock build: in production this downloads alcovia.apk. The token in this URL is handed to the app via the deep link alcovia://login?t=…')">⬇ Download Alcovia.apk (mock)</button>
+    <button class="ghost" onclick="alert('Mock build: in production this downloads alcovia.apk. The token in this URL is handed to the app via the deep link alcovia://login?t=…')">Download APK (mock)</button>
     <button onclick="location.href='/app/open/${token}'">Open the app (simulates first launch + login)</button>
     <p class="muted" style="margin-top:14px">We count you as "installed" only when the app makes its first authenticated login call. Opening this page is tracked as a softer signal ("install link opened").</p>`;
 })();

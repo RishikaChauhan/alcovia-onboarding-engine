@@ -10,7 +10,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 Uses SQLite (`alcovia.db`). Delete it to start over.
 
-To try it: Simulator tab -> send a payment (set deliveries to 3 to check dedupe) -> open the student in Pipeline. The buttons next to the clock (+4h, -> 8 AM, -> next job) fast forward time so you don't have to wait for reminders. "open as parent" / "open as student" in the student panel open the form and the app.
+To try it: Simulator tab -> send a payment (set deliveries to 3 to check dedupe) -> open the student in Pipeline. The buttons next to the clock (+4h, 8 AM, Next job) fast forward time so you don't have to wait for reminders. "open as parent" / "open as student" in the student panel open the form and the app.
 Test contacts: phone ending 000 = invalid number, ending 111 = not on WhatsApp, email with "bounce" bounces.
 
 ## How it works

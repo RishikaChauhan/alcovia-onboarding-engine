@@ -28,8 +28,8 @@
         <button @click="advance({hours:1})" title="Fast-forward 1 hour">+1h</button>
         <button @click="advance({hours:4})" title="Fast-forward 4 hours">+4h</button>
         <button @click="advance({hours:12})">+12h</button>
-        <button @click="advance({to_next_window:true})" title="Jump to next 08:00 IST">→ 8 AM</button>
-        <button @click="advance({to_next_job:true})" :title="clockInfo.next_job_at ? 'Next job ' + fmt(clockInfo.next_job_at) : 'No jobs'">→ next job</button>
+        <button @click="advance({to_next_window:true})" title="Jump to next 08:00 IST">8 AM</button>
+        <button @click="advance({to_next_job:true})" :title="clockInfo.next_job_at ? 'Next job ' + fmt(clockInfo.next_job_at) : 'No jobs'">Next job</button>
       </div>
     </div>
   </header>
@@ -255,7 +255,7 @@
           <p class="hint">Contact rules: phone ending <code>000</code> = invalid number · ending <code>111</code> = not on WhatsApp (falls back to SMS) · email containing <code>bounce</code> bounces after 2 min · containing <code>invalid</code> is rejected.</p>
           <div v-if="cfg">
             <label class="check" v-for="ch in ['whatsapp','sms','email']" :key="ch">
-              <input type="checkbox" v-model="cfg.simulation.outage[ch]" @change="saveSim"> {{ ch }} outage (transient → retries)
+              <input type="checkbox" v-model="cfg.simulation.outage[ch]" @change="saveSim"> {{ ch }} outage (retries)
             </label>
             <label>Random flaky rate (0–1)<input type="number" step="0.1" min="0" max="1" v-model.number="cfg.simulation.flaky_rate" @change="saveSim"></label>
           </div>
@@ -265,7 +265,7 @@
           <div class="funnel">
             <div v-for="(v,k) in metrics.funnel" :key="k"><b>{{ v }}</b><span>{{ k.replace('_',' ') }}</span></div>
           </div>
-          <div class="muted small">Median hours: paid→form {{ metrics.median_hours.paid_to_form ?? '–' }}, form→login {{ metrics.median_hours.form_to_login ?? '–' }}, paid→onboarded {{ metrics.median_hours.paid_to_onboarded ?? '–' }}</div>
+          <div class="muted small">Median hours: paid-form {{ metrics.median_hours.paid_to_form ?? '–' }}, form-login {{ metrics.median_hours.form_to_login ?? '–' }}, paid-onboarded {{ metrics.median_hours.paid_to_onboarded ?? '–' }}</div>
           <div class="muted small">Zero-touch rate (onboarded without escalation): {{ Math.round(metrics.zero_touch_rate*100) }}%</div>
           <div class="muted small">Notifications: <span v-for="(v,k) in metrics.notifications_by_status">{{ k }} {{ v }} · </span></div>
         </div>
@@ -281,7 +281,7 @@
           <h2>{{ detail.student.name }} <span class="pill" :class="'st-'+detail.student.stage">{{ stageLabel(detail.student.stage) }}</span></h2>
           <div class="muted">#{{ detail.student.id }} · {{ detail.student.source }} · CRO {{ detail.student.cro }} · in stage {{ dur(detail.student.hours_in_stage) }}</div>
         </div>
-        <button @click="detail=null">✕</button>
+        <button @click="detail=null">Close</button>
       </div>
 
       <div class="actions">

@@ -69,7 +69,7 @@ async function answer(qid, value) {
 
 function renderHome(me) {
   root.innerHTML = `
-    <div class="card"><h1>Hey ${esc(me.name.split(" ")[0])} 🎉</h1><p class="sub">You're all set up.</p>
+    <div class="card"><h1>Hey ${esc(me.name.split(" ")[0])}</h1><p class="sub">Onboarding done.</p>
       ${cardsHtml(me.onboarding && me.onboarding.cards)}</div>
     <div class="card"><h1 style="font-size:17px">Daily study log</h1>
       <textarea id="note" rows="2" placeholder="What did you study today?"></textarea>
